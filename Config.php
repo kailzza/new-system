@@ -1,5 +1,9 @@
 <?php
-// Database settings. XAMPP defaults: user "root", empty password.
+// Database settings.
+// XAMPP (local):   host 127.0.0.1, user "root", empty password, database "brightpath".
+// InfinityFree:    copy all four values from your hosting account's "MySQL Details"
+//                  (the host is NOT localhost, e.g. sqlXXX.infinityfree.com, and the
+//                  database name and user carry a prefix like if0_12345678_).
 const DB_HOST = '127.0.0.1';
 const DB_NAME = 'brightpath';
 const DB_USER = 'root';

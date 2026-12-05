@@ -4,7 +4,11 @@ require __DIR__ . '/config.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('X-Content-Type-Options: nosniff');
-session_set_cookie_params(['httponly' => true, 'samesite' => 'Lax']);
+session_set_cookie_params([
+    'httponly' => true,
+    'samesite' => 'Lax',
+    'secure'   => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off', // cookie only over HTTPS when the site uses it
+]);
 session_start();
 
 const LEVELS = ['College', 'Senior High'];
