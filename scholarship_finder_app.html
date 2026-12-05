@@ -11,30 +11,10 @@
     <div id="app-root"></div>
 
     <script>
-        const daysFromNow = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toISOString().split('T')[0]; };
         const MUNICIPALITIES = ['Bayambang', 'Malasiqui', 'San Carlos', 'Lingayen', 'Dagupan', 'Urdaneta', 'Alaminos'];
 
-        const MOCK_SCHOLARSHIPS = [
-            { id: 1, title: "Provincial Governor's Academic Excellence Grant", provider: "Provincial Government of Pangasinan", provider_id: 1, municipality: "All", level: "College", deadline: daysFromNow(45), requirements: ["Form 138 / Transcript of Records", "Certificate of Good Moral Character", "2x2 ID Picture", "Voter's Certification (Parent)"], description: "Aimed at top-performing college students residing in the province with a GWA of 1.5 or better. This grant provides substantial financial assistance to ensure our brightest minds can focus purely on their academics.", benefits: "₱10,000 per semester + Book Allowance" },
-            { id: 2, title: "Mayor's Indigency Educational Assistance", provider: "Municipal Mayor's Office - Bayambang", provider_id: 2, municipality: "Bayambang", level: "Senior High", deadline: daysFromNow(30), requirements: ["Certificate of Indigency", "Form 138 / Report Card", "Barangay Clearance", "Birth Certificate"], description: "Financial assistance for senior high school students from low-income families within the municipality of Bayambang. We believe that financial hardship should not be a barrier to basic education.", benefits: "₱5,000 per school year" },
-            { id: 3, title: "CENPELCO Powering Education Scholarship", provider: "Central Pangasinan Electric Cooperative", provider_id: 3, municipality: "All", level: "College", deadline: daysFromNow(60), requirements: ["Latest CENPELCO Electric Bill", "Proof of Enrollment", "Form 138 / Transcript of Records"], description: "Exclusive for dependents of CENPELCO member-consumers in good standing, pursuing Electrical or Civil Engineering. Aimed at producing the next generation of engineers for the province.", benefits: "Full Tuition Coverage + Monthly Stipend" },
-            { id: 4, title: "Rural Bank of San Carlos CSR Grant", provider: "Rural Bank of San Carlos", provider_id: 4, municipality: "San Carlos", level: "College", deadline: daysFromNow(10), requirements: ["Form 138 / Transcript of Records", "Recommendation Letter from Principal/Dean", "2x2 ID Picture"], description: "Supporting future financial professionals. Open to BS Accountancy and BS Business Administration students studying in San Carlos City or neighboring towns.", benefits: "₱15,000 per semester" },
-            { id: 5, title: "Solo Parent Dependent Support Fund", provider: "Local NGO: Ahon Pamilya", provider_id: 5, municipality: "Malasiqui", level: "Senior High", deadline: daysFromNow(20), requirements: ["Solo Parent ID (Parent)", "Birth Certificate", "Certificate of Enrollment", "Certificate of Indigency"], description: "Dedicated support for students raised by registered solo parents to help reduce dropout rates and ease the financial burden on single-income households.", benefits: "₱3,000 semestral allowance + School Supplies" }
-        ];
 
-        const MOCK_PROVIDERS = [
-            { id: 1, name: "Provincial Government of Pangasinan", type: "Government", description: "The primary administrative body of the province, dedicated to uplifting the youth through inclusive educational programs and provincial grants.", email: "education@pangasinan.gov.ph", phone: "(075) 542-0123", website: "pangasinan.gov.ph" },
-            { id: 2, name: "Municipal Mayor's Office - Bayambang", type: "Government", description: "Focused on providing accessible education to the marginalized sectors within the municipality of Bayambang.", email: "scholarship@bayambang.gov.ph", phone: "(075) 632-1111", website: "bayambang.gov.ph" },
-            { id: 3, name: "Central Pangasinan Electric Cooperative", type: "Cooperative", description: "CENPELCO is committed to empowering the communities we serve by giving back through educational assistance for member-consumers.", email: "csr@cenpelco.com.ph", phone: "0917-123-4567", website: "cenpelco.com.ph" },
-            { id: 4, name: "Rural Bank of San Carlos", type: "Private Sector", description: "Investing in the future financial leaders of Pangasinan through targeted corporate social responsibility programs.", email: "careers@rbsc.com.ph", phone: "(075) 955-2222", website: "rbsc.com.ph" },
-            { id: 5, name: "Local NGO: Ahon Pamilya", type: "NGO", description: "A non-profit organization focused on supporting solo parents and their dependents to ensure continuous education.", email: "hello@ahonpamilya.org", phone: "0918-987-6543", website: "ahonpamilya.org" },
-        ];
 
-        const MOCK_APPLICATIONS = [
-            { id: 1, scholarship_id: 1, student_id: 101, student_name: "Maria Santos", date: "2026-07-10", status: "pending", gwa: "1.25", phone: "0917-111-2222", address: "Bayambang, Pangasinan", school: "Pangasinan State University", course: "BS Information Technology", yearLevel: "3rd Year", documents: {"Form 138 / Transcript of Records": true, "Certificate of Good Moral Character": true, "2x2 ID Picture": true, "Voter's Certification (Parent)": true} },
-            { id: 2, scholarship_id: 1, student_id: 102, student_name: "Juan Dela Cruz", date: "2026-07-12", status: "approved", gwa: "1.40", phone: "0918-222-3333", address: "San Carlos City", school: "San Carlos College", course: "BS Accountancy", yearLevel: "2nd Year", documents: {"Form 138 / Transcript of Records": true, "Certificate of Good Moral Character": true, "2x2 ID Picture": true, "Voter's Certification (Parent)": true} },
-            { id: 3, scholarship_id: 2, student_id: 103, student_name: "Elena Reyes", date: "2026-07-15", status: "pending", gwa: "1.75", phone: "0919-333-4444", address: "Malasiqui", school: "Malasiqui Agno Valley College", course: "STEM", yearLevel: "Grade 11", documents: {"Certificate of Indigency": true, "Form 138 / Report Card": true, "Barangay Clearance": true, "Birth Certificate": true} }
-        ];
 
         let state = {
             user: null, 
@@ -43,9 +23,9 @@
             authError: '',
             authDraft: {},
             activeTab: 'discover',
-            scholarships: [...MOCK_SCHOLARSHIPS],
-            providers: [...MOCK_PROVIDERS],
-            applications: [...MOCK_APPLICATIONS],
+            scholarships: [],
+            providers: [],
+            applications: [],
             savedIds: [],
             appliedIds: [],
             checkedItems: {},
@@ -103,33 +83,43 @@
             return { closed: days < 0, soon: days >= 0 && days <= 14 };
         }
 
-function getUsers() { try { return JSON.parse(localStorage.getItem('bp_users')) || []; } catch (e) { return []; } }
-        function saveUsers(list) { try { localStorage.setItem('bp_users', JSON.stringify(list)); } catch (e) {} }
-        async function hashPw(pw, salt) {
-            if (!window.crypto || !crypto.subtle) throw new Error('Secure hashing is unavailable. Open this page via localhost or https.');
-            const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(salt + pw));
-            return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
-        }
-        function startSession(acc) {
-            state.user = { id: acc.id, name: acc.name, email: acc.email, role: acc.role };
-            state.activeTab = acc.role === 'provider' ? 'dashboard' : 'discover';
-            state.authError = ''; state.authDraft = {};
-            try { localStorage.setItem('bp_session', acc.email); } catch (e) {}
-            updateApp();
-        }
-        async function seedDemoUsers() {
-            if (getUsers().length) return;
-            const mk = async (name, email, role, id) => { const salt = 'demo-' + role; return { id, name, email, role, salt, hash: await hashPw('password123', salt) }; };
-            const gov = state.providers[0];
-            saveUsers([await mk('Demo Student', 'student@demo.com', 'student', 900001), await mk(gov.name, gov.email, 'provider', gov.id)]);
+async function api(action, body) {
+            const opts = body === undefined ? {} : {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'fetch' },
+                body: JSON.stringify(body)
+            };
+            let res;
+            try { res = await fetch('api/index.php?action=' + action, { credentials: 'same-origin', ...opts }); }
+            catch (e) { throw new Error('Cannot reach the server. Start Apache and MySQL in XAMPP, then open this page through http://localhost/.'); }
+            let data;
+            try { data = await res.json(); }
+            catch (e) { throw new Error('The server sent an unexpected response. Check that PHP is running and api/config.php is correct.'); }
+            if (!res.ok) throw new Error(data.error || 'Request failed (' + res.status + ').');
+            return data;
         }
 
-        function resolveProviderId(email, name) {
-            const found = state.providers.find(p => p.email.toLowerCase() === email.toLowerCase());
-            if (found) return found.id;
-            const provider = { id: Date.now(), name, type: 'Organization', description: 'New scholarship provider.', email, phone: 'N/A', website: 'N/A' };
-            state.providers.push(provider);
-            return provider.id;
+        // Reload everything the logged-in user may see from the database.
+        async function refresh() {
+            const d = await api('bootstrap');
+            state.user = d.user; state.scholarships = d.scholarships; state.providers = d.providers;
+            state.applications = d.applications; state.savedIds = d.savedIds; state.appliedIds = d.appliedIds; state.checkedItems = d.checkedItems;
+            const again = (cur, list) => cur ? (list.find(x => x.id === cur.id) || null) : null;
+            state.selectedScholarship = again(state.selectedScholarship, state.scholarships);
+            state.selectedProvider = again(state.selectedProvider, state.providers);
+            state.selectedApplication = again(state.selectedApplication, state.applications);
+        }
+
+        // Send a change to the server, reload, and redraw. Returns true on success.
+        async function mutate(action, body, onError) {
+            try { await api(action, body); await refresh(); updateApp(); return true; }
+            catch (e) { (onError || ((m) => alert(m)))(e.message); return false; }
+        }
+
+        function startSession() {
+            state.activeTab = state.user.role === 'provider' ? 'dashboard' : 'discover';
+            state.authError = ''; state.authDraft = {};
+            updateApp();
         }
 
         window.actions = {
@@ -138,64 +128,31 @@ function getUsers() { try { return JSON.parse(localStorage.getItem('bp_users')) 
             login: async (e) => {
                 e.preventDefault();
                 const fd = new FormData(e.target);
-                const email = fd.get('email').trim().toLowerCase();
-                state.authDraft = { email };
+                state.authDraft = { email: fd.get('email').trim() };
                 try {
-                    const acc = getUsers().find(u => u.email === email);
-                    if (!acc || await hashPw(fd.get('password'), acc.salt) !== acc.hash) {
-                        state.authError = 'Incorrect email or password.';
-                        return updateApp();
-                    }
-                    startSession(acc);
+                    await api('login', { email: fd.get('email'), password: fd.get('password') });
+                    await refresh(); startSession();
                 } catch (err) { state.authError = err.message; updateApp(); }
             },
             register: async (e) => {
                 e.preventDefault();
                 const fd = new FormData(e.target);
-                const name = fd.get('name').trim();
-                const email = fd.get('email').trim().toLowerCase();
-                const pw = fd.get('password');
+                const name = fd.get('name').trim(), email = fd.get('email').trim();
                 state.authDraft = { name, email };
-                let err = '';
-                if (pw.length < 8) err = 'Password must be at least 8 characters.';
-                else if (pw !== fd.get('confirm')) err = 'Passwords do not match.';
-                else if (getUsers().some(u => u.email === email)) err = 'An account with this email already exists. Please log in.';
-                if (err) { state.authError = err; return updateApp(); }
+                if (fd.get('password') !== fd.get('confirm')) { state.authError = 'Passwords do not match.'; return updateApp(); }
                 try {
-                    const salt = Array.from(crypto.getRandomValues(new Uint8Array(16))).map(b => b.toString(16).padStart(2, '0')).join('');
-                    const role = state.authRole;
-                    const acc = { id: role === 'provider' ? resolveProviderId(email, name) : Date.now(), name, email, role, salt, hash: await hashPw(pw, salt) };
-                    saveUsers([...getUsers(), acc]);
-                    startSession(acc);
-                } catch (e2) { state.authError = e2.message; updateApp(); }
+                    await api('register', { name, email, password: fd.get('password'), role: state.authRole });
+                    await refresh(); startSession();
+                } catch (err) { state.authError = err.message; updateApp(); }
             },
-            logout: () => {
-                try { localStorage.removeItem('bp_session'); } catch (e) {}
+            logout: async () => {
+                try { await api('logout', {}); await refresh(); } catch (e) { state.user = null; }
                 state.authMode = 'login'; state.authError = ''; state.authDraft = {};
-                state.user = null;
-                state.savedIds = [];
-                state.appliedIds = [];
-                state.checkedItems = {};
                 updateApp();
             },
             setTab: (tabId) => { state.activeTab = tabId; updateApp(); },
-            toggleSave: (id, e) => {
-                if (e) e.stopPropagation();
-                if (state.savedIds.includes(id)) {
-                    state.savedIds = state.savedIds.filter(x => x !== id);
-                } else {
-                    state.savedIds.push(id);
-                }
-                updateApp();
-            },
-            toggleApplied: (id) => {
-                if (state.appliedIds.includes(id)) {
-                    state.appliedIds = state.appliedIds.filter(x => x !== id);
-                } else {
-                    state.appliedIds.push(id);
-                }
-                updateApp();
-            },
+            toggleSave: (id, e) => { if (e) e.stopPropagation(); mutate('toggle_save', { scholarship_id: id }); },
+            toggleApplied: (id) => { mutate('toggle_applied', { scholarship_id: id }); },
             openScholarship: (id) => { state.selectedScholarship = state.scholarships.find(s => s.id === id); updateApp(); },
             closeScholarship: () => { state.selectedScholarship = null; updateApp(); },
             openProvider: (id) => { state.selectedProvider = state.providers.find(p => p.id === id); updateApp(); },
@@ -492,11 +449,7 @@ function getUsers() { try { return JSON.parse(localStorage.getItem('bp_users')) 
             </div>`;
         }
 
-        window.actions.toggleChecklist = (btn) => {
-            const req = btn.dataset.req;
-            state.checkedItems[req] = !state.checkedItems[req];
-            updateApp();
-        };
+        window.actions.toggleChecklist = (btn) => { mutate('toggle_check', { requirement: btn.dataset.req }); };
 
         function renderChecklistView() {
             const savedScholarships = state.scholarships.filter(s => state.savedIds.includes(s.id));
@@ -620,24 +573,15 @@ function getUsers() { try { return JSON.parse(localStorage.getItem('bp_users')) 
 
         window.actions.openCreateGrant = () => { state.isCreatingGrant = true; updateApp(); };
         window.actions.closeCreateGrant = () => { state.isCreatingGrant = false; updateApp(); };
-        window.actions.submitCreateGrant = (e) => {
+        window.actions.submitCreateGrant = async (e) => {
             e.preventDefault();
             const fd = new FormData(e.target);
-            const newGrant = {
-                id: Date.now(),
-                provider: state.user.name,
-                provider_id: state.user.id,
-                title: fd.get('title'),
-                level: fd.get('level'),
-                municipality: fd.get('municipality'),
-                deadline: fd.get('deadline'),
-                benefits: fd.get('benefits'),
-                description: fd.get('description'),
+            const ok = await mutate('create_scholarship', {
+                title: fd.get('title'), level: fd.get('level'), municipality: fd.get('municipality'), deadline: fd.get('deadline'),
+                benefits: fd.get('benefits'), description: fd.get('description'),
                 requirements: fd.get('requirements').split(',').map(r => r.trim()).filter(Boolean)
-            };
-            state.scholarships.push(newGrant);
-            state.isCreatingGrant = false;
-            updateApp();
+            });
+            if (ok) { state.isCreatingGrant = false; updateApp(); }
         };
 
         function renderProviderDashboard() {
@@ -700,11 +644,7 @@ function getUsers() { try { return JSON.parse(localStorage.getItem('bp_users')) 
             </div>`;
         }
 
-        window.actions.updateAppStatus = (id, status) => {
-            const app = state.applications.find(a => a.id === id);
-            if (app) app.status = status;
-            updateApp();
-        };
+        window.actions.updateAppStatus = (id, status) => { mutate('update_application_status', { id, status }); };
 
         function renderProviderApplicationsView() {
             const providerGrants = state.scholarships.filter(s => s.provider_id === state.user.id);
@@ -798,31 +738,13 @@ function getUsers() { try { return JSON.parse(localStorage.getItem('bp_users')) 
             state.applyForm.certified = checked; 
             updateApp(); 
         };
-        window.actions.submitApplication = () => {
+        window.actions.submitApplication = async () => {
             if (!state.applyForm.certified) return;
-            if (!state.appliedIds.includes(state.applyForm.scholarshipId)) {
-                state.appliedIds.push(state.applyForm.scholarshipId);
-                const newApp = {
-                    id: Date.now(),
-                    scholarship_id: state.applyForm.scholarshipId,
-                    student_id: state.user.id,
-                    student_name: `${state.applyForm.data.firstName} ${state.applyForm.data.lastName}`,
-                    date: new Date().toISOString().split('T')[0],
-                    status: 'pending',
-                    gwa: state.applyForm.data.gwa,
-                    phone: state.applyForm.data.phone,
-                    address: state.applyForm.data.address,
-                    school: state.applyForm.data.school,
-                    course: state.applyForm.data.course,
-                    yearLevel: state.applyForm.data.yearLevel,
-                    documents: { ...state.applyForm.data.documents }
-                };
-                state.applications.push(newApp);
-            }
-            state.applyForm.active = false;
-            state.activeTab = 'tracker';
-            state.trackerTab = 'applied';
-            updateApp();
+            const d = state.applyForm.data;
+            const ok = await mutate('submit_application',
+                { scholarship_id: state.applyForm.scholarshipId, ...d, documents: Object.keys(d.documents) },
+                (msg) => { state.applyForm.error = msg; updateApp(); });
+            if (ok) { state.applyForm.active = false; state.activeTab = 'tracker'; state.trackerTab = 'applied'; updateApp(); }
         };
 
         function renderModals() {
@@ -1194,11 +1116,13 @@ document.addEventListener('keydown', (e) => {
         });
 
         window.onload = async () => {
-            try { await seedDemoUsers(); } catch (e) {}
-            let email = null;
-            try { email = localStorage.getItem('bp_session'); } catch (e) {}
-            const acc = email && getUsers().find(u => u.email === email);
-            if (acc) startSession(acc); else updateApp();
+            try {
+                await refresh();
+                if (state.user) startSession(); else updateApp();
+            } catch (e) {
+                document.getElementById('app-root').innerHTML =
+                    `<div class="min-h-screen flex items-center justify-center p-4"><div class="panel max-w-md"><h2 class="page-title">Can't reach the server</h2><p class="text-slate-500">${esc(e.message)}</p></div></div>`;
+            }
         };
     </script>
 </body>
