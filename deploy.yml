@@ -1,0 +1,34 @@
+# Uploads the site to InfinityFree (over FTP) every time you push to the main branch.
+# One-time setup: GitHub repo > Settings > Secrets and variables > Actions > add
+#   FTP_SERVER, FTP_USERNAME, FTP_PASSWORD  (copy them from your InfinityFree account's FTP details)
+name: Deploy to InfinityFree
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:   # also lets you run it by hand from the Actions tab
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v4
+
+      - name: Upload changed files to htdocs
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          server-dir: /htdocs/
+          # Files that must NOT go to the live site (api/config.php keeps the real password that lives on the server)
+          exclude: |
+            **/.git*
+            **/.git*/**
+            .github/**
+            README.md
+            database.sql
+            upgrade_admin.sql
+            api/config.php
+            api/check.php
