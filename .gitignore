@@ -1,0 +1,11 @@
+# Secrets: never commit real database passwords
+api/config.local.php
+
+# Editor / OS files
+.DS_Store
+Thumbs.db
+.vscode/
+*.log
+
+# Future file uploads
+uploads/

@@ -16,8 +16,21 @@ const MUNICIPALITIES = ['All', 'Bayambang', 'Malasiqui', 'San Carlos', 'Lingayen
 
 function out($data, int $code = 200): void { http_response_code($code); echo json_encode($data); exit; }
 function fail(string $msg, int $code = 400): void { out(['error' => $msg], $code); }
-function need(?string $role = null): array {
+function currentUser(): ?array {
     $u = $_SESSION['user'] ?? null;
+    if (!$u) return null;
+    // Re-check the account every request, so an admin's suspension takes effect immediately.
+    $st = db()->prepare('SELECT role, status FROM users WHERE id = ?');
+    $st->execute([$u['id']]);
+    $row = $st->fetch();
+    if (!$row || in_array($row['status'], ['rejected', 'suspended'], true)) { $_SESSION = []; return null; }
+    $u['role'] = $row['role'];
+    $u['status'] = $row['status'];
+    $_SESSION['user'] = $u;
+    return $u;
+}
+function need(?string $role = null): array {
+    $u = currentUser();
     if (!$u) fail('Please log in first.', 401);
     if ($role !== null && $u['role'] !== $role) fail('You are not allowed to do that.', 403);
     return $u;
@@ -42,7 +55,7 @@ function startSession(array $row): void {
         $providerId = $st->fetchColumn() ?: null;
     }
     $_SESSION['user'] = ['id' => (int)$row['id'], 'name' => $row['name'], 'email' => $row['email'],
-                         'role' => $row['role'], 'provider_id' => $providerId ? (int)$providerId : null];
+                         'role' => $row['role'], 'status' => $row['status'] ?? 'active', 'provider_id' => $providerId ? (int)$providerId : null];
 }
 
 try {
@@ -50,7 +63,9 @@ try {
 
     case 'bootstrap': {
         $pdo = db();
-        $u = $_SESSION['user'] ?? null;
+        $u = currentUser();
+        // Scholarships/providers of grantors that are not approved (or are suspended) stay hidden from everyone but admins.
+        $vis = ($u && $u['role'] === 'admin') ? '1 = 1' : "(pu.id IS NULL OR pu.status = 'active')";
 
         $reqs = [];
         foreach ($pdo->query('SELECT scholarship_id, name FROM scholarship_requirements ORDER BY id') as $r) {
@@ -58,11 +73,11 @@ try {
         }
         $scholarships = $pdo->query(
             'SELECT s.id, s.provider_id, s.title, s.description, s.level, s.municipality, s.benefits, s.deadline, p.name AS provider
-               FROM scholarships s JOIN providers p ON p.id = s.provider_id ORDER BY s.deadline, s.id'
+               FROM scholarships s JOIN providers p ON p.id = s.provider_id LEFT JOIN users pu ON pu.id = p.user_id WHERE ' . $vis . ' ORDER BY s.deadline, s.id'
         )->fetchAll();
         foreach ($scholarships as &$s) { $s['id'] = (int)$s['id']; $s['provider_id'] = (int)$s['provider_id']; $s['requirements'] = $reqs[$s['id']] ?? []; }
         unset($s);
-        $providers = $pdo->query('SELECT id, name, `type`, description, email, phone, website FROM providers ORDER BY id')->fetchAll();
+        $providers = $pdo->query('SELECT p.id, p.name, p.`type`, p.description, p.email, p.phone, p.website FROM providers p LEFT JOIN users pu ON pu.id = p.user_id WHERE ' . $vis . ' ORDER BY p.id')->fetchAll();
         foreach ($providers as &$p) { $p['id'] = (int)$p['id']; }
         unset($p);
 
@@ -72,7 +87,7 @@ try {
         if ($u) {
             // The UI treats a provider's user.id as their provider id, so send that for providers.
             $res['user'] = ['id' => $u['role'] === 'provider' ? (int)$u['provider_id'] : $u['id'],
-                            'name' => $u['name'], 'email' => $u['email'], 'role' => $u['role']];
+                            'name' => $u['name'], 'email' => $u['email'], 'role' => $u['role'], 'status' => $u['status'] ?? 'active'];
             $appSql = 'SELECT a.id, a.scholarship_id, a.student_id, CONCAT(a.first_name, " ", a.last_name) AS student_name,
                               DATE(a.created_at) AS date, a.status, a.gwa, a.phone, a.address, a.school, a.course, a.year_level AS yearLevel
                          FROM applications a ';
@@ -95,6 +110,13 @@ try {
                 $st = $pdo->prepare($appSql . 'WHERE a.student_id = ?');
                 $st->execute([$u['id']]);
                 $res['applications'] = $st->fetchAll();
+            } elseif ($u['role'] === 'admin') {
+                $res['adminUsers'] = $pdo->query("SELECT u.id, u.name, u.email, u.role, u.status, DATE(u.created_at) AS joined,
+                        (SELECT COUNT(*) FROM scholarships s JOIN providers p ON p.id = s.provider_id WHERE p.user_id = u.id) AS grants,
+                        (SELECT COUNT(*) FROM applications a WHERE a.student_id = u.id) AS apps
+                    FROM users u ORDER BY (u.status = 'pending') DESC, u.created_at DESC")->fetchAll();
+                foreach ($res['adminUsers'] as &$au) { $au['id'] = (int)$au['id']; $au['grants'] = (int)$au['grants']; $au['apps'] = (int)$au['apps']; }
+                unset($au);
             } else {
                 $st = $pdo->prepare($appSql . 'JOIN scholarships s ON s.id = a.scholarship_id WHERE s.provider_id = ? ORDER BY a.created_at DESC');
                 $st->execute([$u['provider_id']]);
@@ -131,9 +153,10 @@ try {
         $st->execute([$email]);
         if ($st->fetchColumn()) fail('An account with this email already exists. Please log in.');
 
+        $status = $role === 'provider' ? 'pending' : 'active';   // grantors must be approved by an admin
         $pdo->beginTransaction();
-        $pdo->prepare('INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, ?)')
-            ->execute([$name, $email, password_hash($pw, PASSWORD_DEFAULT), $role]);
+        $pdo->prepare('INSERT INTO users (name, email, password_hash, role, status) VALUES (?, ?, ?, ?, ?)')
+            ->execute([$name, $email, password_hash($pw, PASSWORD_DEFAULT), $role, $status]);
         $uid = (int)$pdo->lastInsertId();
         if ($role === 'provider') {
             // Claim an existing unclaimed provider with this email, otherwise create a new one.
@@ -148,16 +171,17 @@ try {
             }
         }
         $pdo->commit();
-        startSession(['id' => $uid, 'name' => $name, 'email' => $email, 'role' => $role]);
+        startSession(['id' => $uid, 'name' => $name, 'email' => $email, 'role' => $role, 'status' => $status]);
         out(['ok' => true]);
     }
 
     case 'login': {
         $email = strtolower(text($in['email'] ?? '', 190));
-        $st = db()->prepare('SELECT id, name, email, password_hash, role FROM users WHERE email = ?');
+        $st = db()->prepare('SELECT id, name, email, password_hash, role, status FROM users WHERE email = ?');
         $st->execute([$email]);
         $row = $st->fetch();
         if (!$row || !password_verify((string)($in['password'] ?? ''), $row['password_hash'])) fail('Incorrect email or password.', 401);
+        if (in_array($row['status'], ['rejected', 'suspended'], true)) fail('This account is ' . $row['status'] . '. Please contact the administrator.', 403);
         startSession($row);
         out(['ok' => true]);
     }
@@ -235,6 +259,7 @@ try {
 
     case 'create_scholarship': {
         $u = need('provider');
+        if ($u['status'] !== 'active') fail('Your grantor account is waiting for admin approval.', 403);
         if (!$u['provider_id']) fail('No provider profile found for this account.', 403);
         $title = text($in['title'] ?? '', 200);
         $level = $in['level'] ?? '';
@@ -266,11 +291,28 @@ try {
 
     case 'update_application_status': {
         $u = need('provider');
+        if ($u['status'] !== 'active') fail('Your grantor account is waiting for admin approval.', 403);
         $status = $in['status'] ?? '';
         if (!in_array($status, ['pending', 'approved', 'rejected'], true)) fail('Invalid status.');
         $st = db()->prepare('UPDATE applications a JOIN scholarships s ON s.id = a.scholarship_id
                                 SET a.status = ? WHERE a.id = ? AND s.provider_id = ?');
         $st->execute([$status, (int)($in['id'] ?? 0), $u['provider_id']]);
+        out(['ok' => true]);
+    }
+
+    case 'admin_set_status': {
+        need('admin');
+        $status = $in['status'] ?? '';
+        if (!in_array($status, ['active', 'suspended', 'rejected'], true)) fail('Invalid status.');
+        // Admins cannot be changed here; only grantors can be rejected.
+        $sql = "UPDATE users SET status = ? WHERE id = ? AND role <> 'admin'" . ($status === 'rejected' ? " AND role = 'provider'" : '');
+        db()->prepare($sql)->execute([$status, (int)($in['user_id'] ?? 0)]);
+        out(['ok' => true]);
+    }
+
+    case 'admin_delete_scholarship': {
+        need('admin');
+        db()->prepare('DELETE FROM scholarships WHERE id = ?')->execute([(int)($in['id'] ?? 0)]);
         out(['ok' => true]);
     }
 
@@ -280,5 +322,7 @@ try {
 } catch (PDOException $e) {
     if (isset($pdo) && $pdo instanceof PDO && $pdo->inTransaction()) $pdo->rollBack();
     error_log('BrightPath DB error: ' . $e->getMessage());
-    fail('Database error. Make sure MySQL is running and api/config.php matches your database.', 500);
+    fail((defined('APP_DEBUG') && APP_DEBUG)
+        ? 'Database error: ' . $e->getMessage()
+        : 'Database error. Make sure MySQL is running and api/config.php matches your database.', 500);
 }

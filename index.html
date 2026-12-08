@@ -3,9 +3,10 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>BrightPath - Scholarship Finder</title>
-    <script src="https://unpkg.com/lucide@0.263.1"></script>
-    <link rel="stylesheet" href="styles.css">
+    <title>BrightPath - Scholarship Finder (v2)</title>
+    <script src="https://unpkg.com/lucide@0.525.0/dist/umd/lucide.min.js"></script>
+    <script>window.lucide || document.write('<script src="https://cdn.jsdelivr.net/npm/lucide@0.525.0/dist/umd/lucide.min.js"><\/script>');</script>
+    <link rel="stylesheet" href="styles.css?v=3">
 </head>
 <body class="bg-slate-50 font-sans text-slate-900 min-h-screen">
     <div id="app-root"></div>
@@ -29,6 +30,8 @@
             savedIds: [],
             appliedIds: [],
             checkedItems: {},
+            adminUsers: [],
+            adminSearch: '',
             
             discoverFilters: { search: '', level: 'All', muni: 'All' },
             providerSearch: '',
@@ -67,7 +70,7 @@
             lastViewKey = key;
             const newBody = root.querySelector('.overflow-y-auto');
             if (same && newBody && scroll) newBody.scrollTop = scroll;
-            lucide.createIcons();
+            if (window.lucide) lucide.createIcons();
         }
 
         function esc(v) {
@@ -103,7 +106,7 @@ async function api(action, body) {
         async function refresh() {
             const d = await api('bootstrap');
             state.user = d.user; state.scholarships = d.scholarships; state.providers = d.providers;
-            state.applications = d.applications; state.savedIds = d.savedIds; state.appliedIds = d.appliedIds; state.checkedItems = d.checkedItems;
+            state.applications = d.applications; state.savedIds = d.savedIds; state.appliedIds = d.appliedIds; state.checkedItems = d.checkedItems; state.adminUsers = d.adminUsers || [];
             const again = (cur, list) => cur ? (list.find(x => x.id === cur.id) || null) : null;
             state.selectedScholarship = again(state.selectedScholarship, state.scholarships);
             state.selectedProvider = again(state.selectedProvider, state.providers);
@@ -117,7 +120,7 @@ async function api(action, body) {
         }
 
         function startSession() {
-            state.activeTab = state.user.role === 'provider' ? 'dashboard' : 'discover';
+            state.activeTab = state.user.role === 'admin' ? 'grantors' : state.user.role === 'provider' ? 'dashboard' : 'discover';
             state.authError = ''; state.authDraft = {};
             updateApp();
         }
@@ -209,6 +212,7 @@ async function api(action, body) {
                             <button type="button" onclick="actions.setAuthMode('register')" class="flex-1 py-2 text-sm font-medium rounded-md transition-all ${tab(isRegister)}">Register</button>
                         </div>
                         ${roleToggle}
+                        ${isRegister && !isStudent ? '<p class="auth-note">Grantor accounts are reviewed by an administrator before you can publish scholarships.</p>' : ''}
                         ${state.authError ? `<p class="alert-error">${esc(state.authError)}</p>` : ''}
                         ${form}
                     </div>
@@ -227,7 +231,12 @@ async function api(action, body) {
                 { id: 'dashboard', label: 'Dashboard', icon: 'briefcase' },
                 { id: 'applications', label: 'Applications', icon: 'users' },
             ];
-            const currentTabs = state.user.role === 'provider' ? PROVIDER_TABS : STUDENT_TABS;
+            const ADMIN_TABS = [
+                { id: 'grantors', label: 'Grantors', icon: 'building', badge: state.adminUsers.filter(u => u.role === 'provider' && u.status === 'pending').length },
+                { id: 'users', label: 'Users', icon: 'users' },
+                { id: 'adminScholarships', label: 'Scholarships', icon: 'briefcase' },
+            ];
+            const currentTabs = state.user.role === 'admin' ? ADMIN_TABS : state.user.role === 'provider' ? PROVIDER_TABS : STUDENT_TABS;
 
             let navLinksHtml = currentTabs.map(tab => {
                 const isActive = state.activeTab === tab.id;
@@ -329,6 +338,12 @@ async function api(action, body) {
         }
 
         function renderMainContent() {
+            if (state.user.role === 'admin') {
+                if (state.activeTab === 'grantors') return renderAdminGrantors();
+                if (state.activeTab === 'users') return renderAdminUsers();
+                if (state.activeTab === 'adminScholarships') return renderAdminScholarships();
+                return '';
+            }
             if (state.user.role === 'student') {
                 if (state.activeTab === 'discover') return renderDiscoverView();
                 if (state.activeTab === 'tracker') return renderTrackerView();
@@ -346,7 +361,7 @@ async function api(action, body) {
             const grid = document.getElementById('discover-grid');
             if (grid) {
                 grid.innerHTML = generateDiscoverGridHTML();
-                lucide.createIcons();
+                if (window.lucide) lucide.createIcons();
             }
         };
 
@@ -530,7 +545,7 @@ async function api(action, body) {
             const grid = document.getElementById('provider-grid');
             if (grid) {
                 grid.innerHTML = generateProviderGridHTML();
-                lucide.createIcons();
+                if (window.lucide) lucide.createIcons();
             }
         };
 
@@ -571,7 +586,7 @@ async function api(action, body) {
             </div>`;
         }
 
-        window.actions.openCreateGrant = () => { state.isCreatingGrant = true; updateApp(); };
+        window.actions.openCreateGrant = () => { if (state.user.status !== 'active') return; state.isCreatingGrant = true; updateApp(); };
         window.actions.closeCreateGrant = () => { state.isCreatingGrant = false; updateApp(); };
         window.actions.submitCreateGrant = async (e) => {
             e.preventDefault();
@@ -587,6 +602,7 @@ async function api(action, body) {
         function renderProviderDashboard() {
             const providerGrants = state.scholarships.filter(s => s.provider_id === state.user.id);
             const providerApps = state.applications.filter(a => providerGrants.some(s => s.id === a.scholarship_id));
+            const approved = state.user.status === 'active';
             const pendingCount = providerApps.filter(a => a.status === 'pending').length;
 
             let grantsHtml = providerGrants.map(grant => {
@@ -619,10 +635,11 @@ async function api(action, body) {
                         <h2 class="text-2xl font-bold text-slate-800 mb-2">Welcome, ${esc(state.user.name)}</h2>
                         <p class="text-slate-500">Manage your educational grants and review incoming student applications.</p>
                     </div>
-                    <button onclick="actions.openCreateGrant()" class="px-5 py-2.5 bg-blue-600 text-white rounded-lg font-medium flex items-center gap-2 hover:bg-blue-700 shadow-sm whitespace-nowrap">
+                    <button ${approved ? '' : 'disabled title="Waiting for admin approval"'} onclick="actions.openCreateGrant()" class="px-5 py-2.5 bg-blue-600 text-white rounded-lg font-medium flex items-center gap-2 hover:bg-blue-700 shadow-sm whitespace-nowrap ${approved ? '' : 'btn-disabled'}">
                         <i data-lucide="plus" class="icon-sm"></i> Publish New Grant
                     </button>
                 </div>
+                ${approved ? '' : '<div class="notice"><strong>Waiting for admin approval.</strong> You can publish scholarships once an administrator approves your grantor account.</div>'}
                 <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
                     <div class="stat-card">
                         <div class="w-14 h-14 bg-blue-50 text-blue-600 rounded-full flex items-center justify-center shrink-0"><i data-lucide="briefcase" class="icon-xl"></i></div>
@@ -643,6 +660,87 @@ async function api(action, body) {
                 </div>
             </div>`;
         }
+
+                // ---------- Admin ----------
+        const GRANTOR_COLS = ['Grantor', 'Email', 'Status', 'Scholarships', 'Registered', ''];
+        const USER_COLS = ['Name', 'Email', 'Role', 'Status', 'Activity', 'Registered', ''];
+
+        function statusLabel(st) { return `<span class="status status-${esc(st)}">${esc(st)}</span>`; }
+
+        function adminButtons(u) {
+            const b = (label, cls, status) => `<button onclick="actions.adminSetStatus(${u.id}, '${status}')" class="btn-sm ${cls}">${label}</button>`;
+            if (u.role === 'admin') return '';
+            if (u.status === 'pending') return b('Approve', 'btn-sm-primary', 'active') + b('Reject', 'btn-sm-danger', 'rejected');
+            if (u.status === 'active') return b('Suspend', 'btn-sm-danger', 'suspended');
+            return b('Reactivate', 'btn-sm-primary', 'active');
+        }
+
+        function dataTable(headers, bodyHtml, bodyId) {
+            return `<div class="data-table-wrap"><table class="data-table"><thead><tr>${headers.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody${bodyId ? ` id="${bodyId}"` : ''}>${bodyHtml}</tbody></table></div>`;
+        }
+
+        const rowCls = (u) => u.status === 'pending' ? ' class="row-attention"' : '';
+        const grantorRow = (u) => `<tr${rowCls(u)}><td class="name">${esc(u.name)}</td><td>${esc(u.email)}</td><td>${statusLabel(u.status)}</td><td>${u.grants}</td><td>${formatDate(u.joined)}</td><td class="row-end">${adminButtons(u)}</td></tr>`;
+        const userRow = (u) => `<tr${rowCls(u)}><td class="name">${esc(u.name)}</td><td>${esc(u.email)}</td><td class="cap">${esc(u.role)}</td><td>${statusLabel(u.status)}</td><td>${u.role === 'provider' ? u.grants + ' scholarships' : u.role === 'student' ? u.apps + ' applications' : ''}</td><td>${formatDate(u.joined)}</td><td class="row-end">${adminButtons(u)}</td></tr>`;
+
+        function filteredUsers() {
+            const q = (state.adminSearch || '').trim().toLowerCase();
+            return state.adminUsers.filter(u => !q || u.name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q));
+        }
+
+        function renderAdminGrantors() {
+            const grantors = state.adminUsers.filter(u => u.role === 'provider')
+                .sort((a, b) => (b.status === 'pending') - (a.status === 'pending'));
+            const pending = grantors.filter(u => u.status === 'pending').length;
+            const active = grantors.filter(u => u.status === 'active').length;
+            const meta = `${pending} waiting for approval, ${active} active, ${grantors.length} total`;
+            const body = grantors.length
+                ? dataTable(GRANTOR_COLS, grantors.map(grantorRow).join(''))
+                : `<p class="empty-note">No grantors have registered yet.</p>`;
+            return `
+            <div class="page-section fade-in">
+                <div class="page-head"><h2>Grantors</h2><p>${meta}</p></div>
+                <section class="block">${body}</section>
+            </div>`;
+        }
+
+        function renderAdminUsers() {
+            return `
+            <div class="page-section fade-in">
+                <div class="page-head"><h2>Users</h2><p>${state.adminUsers.length} registered</p></div>
+                <section class="block">
+                    <div class="block-tools"><input type="search" value="${esc(state.adminSearch)}" oninput="actions.adminSearch(this.value)" placeholder="Search by name or email" class="tool-input" /></div>
+                    ${dataTable(USER_COLS, filteredUsers().map(userRow).join(''), 'admin-users-body')}
+                </section>
+            </div>`;
+        }
+
+        function renderAdminScholarships() {
+            const row = (s) => `<tr><td class="name">${esc(s.title)}</td><td>${esc(s.provider)}</td><td>${esc(s.municipality === 'All' ? 'Provincial wide' : s.municipality)}</td><td>${formatDate(s.deadline)}${deadlineInfo(s.deadline).closed ? ' <span class="muted">(closed)</span>' : ''}</td><td class="row-end"><button onclick="actions.adminDeleteScholarship(${s.id})" class="btn-sm btn-sm-danger">Delete</button></td></tr>`;
+            const body = state.scholarships.length
+                ? dataTable(['Scholarship', 'Grantor', 'Location', 'Deadline', ''], state.scholarships.map(row).join(''))
+                : `<p class="empty-note">No scholarships have been published yet.</p>`;
+            return `
+            <div class="page-section fade-in">
+                <div class="page-head"><h2>Scholarships</h2><p>${state.scholarships.length} listed</p></div>
+                <section class="block">${body}</section>
+            </div>`;
+        }
+
+        window.actions.adminSearch = (v) => {
+            state.adminSearch = v;
+            const body = document.getElementById('admin-users-body');
+            if (body) body.innerHTML = filteredUsers().map(userRow).join('');
+        };
+        window.actions.adminSetStatus = (userId, status) => {
+            const ask = { suspended: 'Suspend this account? They will be logged out and their scholarships hidden.', rejected: 'Reject this grantor registration?' }[status];
+            if (ask && !confirm(ask)) return;
+            mutate('admin_set_status', { user_id: userId, status });
+        };
+        window.actions.adminDeleteScholarship = (id) => {
+            if (!confirm('Delete this scholarship and all of its applications? This cannot be undone.')) return;
+            mutate('admin_delete_scholarship', { id });
+        };
 
         window.actions.updateAppStatus = (id, status) => { mutate('update_application_status', { id, status }); };
 
